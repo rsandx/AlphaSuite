@@ -299,9 +299,9 @@ By following this structure, you can create new, complex strategies that seamles
 
 AlphaSuite comes with over 20 pre-built custom scanners that are ready to use out of the box. These scanners cover a wide range of technical and fundamental patterns, from classic RSI divergences to complex Wyckoff accumulation setups. They not only provide powerful screening capabilities but also serve as excellent, practical examples for developers looking to build their own custom scanners.
 
-The `assetfeed_mentions_spike.py` scanner takes daily mention counts from [AssetFeed](https://assetfeed.com) and requires your own API key in the `ASSETFEED_API_KEY` environment variable.
-
 The Market Scanner is also designed to be modular, allowing you to create and integrate custom scanners with minimal effort. By adding a self-contained Python file to the `scanners/` directory, the system will automatically discover and load it into the Streamlit UI.
+
+The `assetfeed_mentions_spike.py` is a custom scanner contributed by [AssetFeed](https://assetfeed.com), which takes daily mention counts from AssetFeed and requires your own API key in the `ASSETFEED_API_KEY` environment variable.
 
 ### How It Works
 
