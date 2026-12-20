@@ -4,6 +4,7 @@ import os
 
 import pandas as pd
 import requests
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.model import Company, Exchange
@@ -11,6 +12,7 @@ from scanners.scanner_sdk import BaseScanner
 
 URL = "https://api.alphai.io/api/news/insider/clusters/"
 MAX_PAGES = 15
+COLUMNS = ("symbol", "longname", "buyers", "known_at", "first_buy", "last_buy", "filings", "sec_links")
 
 
 class InsiderClusterBuysScanner(BaseScanner):
@@ -33,6 +35,14 @@ class InsiderClusterBuysScanner(BaseScanner):
              "default": 2, "label": "Min. independent buyers"},
         ]
 
+    @staticmethod
+    def get_sort_info():
+        return {"by": "buyers", "ascending": False}
+
+    @staticmethod
+    def get_leading_columns():
+        return list(COLUMNS[:4])
+
     def _episodes(self, key):
         params = {
             "days": self.params.get("days", 7),
@@ -43,21 +53,36 @@ class InsiderClusterBuysScanner(BaseScanner):
         }
         headers = {"Authorization": f"Bearer {key}"}
         seen = set()
+        as_of = None
         for _ in range(MAX_PAGES):
-            response = requests.get(URL, params=params, headers=headers,
-                                    timeout=10, allow_redirects=False)
+            try:
+                response = requests.get(URL, params=params, headers=headers,
+                                        timeout=10, allow_redirects=False)
+            except requests.RequestException:
+                # The Market Scanner page displays the full traceback.
+                raise RuntimeError("Could not reach AlphAI. Scan incomplete.") from None
             if response.status_code == 401:
                 raise RuntimeError("Check your ALPHAI_API_KEY.")
+            if response.status_code == 403:
+                raise RuntimeError("Check your AlphAI access and filing window.")
             if response.status_code == 429:
                 raise RuntimeError("AlphAI rate limit reached. Try again later.")
             if response.status_code != 200:
                 raise RuntimeError(f"AlphAI returned HTTP {response.status_code}.")
-            page = response.json()
-            yield from page["results"]
-            cursor = page["next_cursor"]
+            try:
+                page = response.json()
+                stamp, results, cursor = page["meta"]["as_of"], page["results"], page["next_cursor"]
+                if not isinstance(stamp, str) or not stamp or not isinstance(results, list):
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                raise RuntimeError("Invalid AlphAI page. Scan incomplete.") from None
+            if as_of is not None and stamp != as_of:
+                raise RuntimeError("AlphAI refreshed during this scan. Try again in a minute.")
+            as_of = stamp
+            yield from results
             if cursor is None:
                 return
-            if not cursor or cursor in seen:
+            if not isinstance(cursor, str) or not cursor or cursor in seen or not results:
                 raise RuntimeError("Invalid cursor in AlphAI response. Scan incomplete.")
             seen.add(cursor)
             params = {**params, "cursor": cursor}
@@ -66,30 +91,34 @@ class InsiderClusterBuysScanner(BaseScanner):
     def run_scan(self, db: Session, candidate_query=None) -> pd.DataFrame:
         if self.params.get("market", "us") != "us":
             raise ValueError("Select the US market for this SEC Form 4 scanner.")
+
+        # Apply the US filter outside the caller's query to preserve any limit.
+        candidates = db.query(Company.symbol, Company.longname).filter(
+            Company.isactive.is_(True),
+            Company.symbol != "",
+            Company.exchange.in_(select(Exchange.exchange_code).where(Exchange.country_code == "us")),
+        )
+        if candidate_query is not None:
+            candidates = candidates.filter(Company.symbol.in_(select(candidate_query.subquery().c.symbol)))
+        if candidates.first() is None:
+            return pd.DataFrame(columns=COLUMNS)
+
         key = os.getenv("ALPHAI_API_KEY", "").strip()
-        if not key:
+        if not key or not key.isascii() or not key.isprintable() or " " in key:
             raise RuntimeError("Set ALPHAI_API_KEY to your own AlphAI API key.")
 
-        # A supplied query may already have a limit. Preserve its exact selection.
-        if candidate_query is not None:
-            candidates = candidate_query.all()
-            if not candidates:
-                return pd.DataFrame()
+        # Match both the filing spelling BRK.B and Yahoo's BRK-B, preferring an exact match.
         episodes = list(self._episodes(key))
         if not episodes:
-            return pd.DataFrame()
-        if candidate_query is None:
-            symbols = {episode["ticker"].replace(".", "-") for episode in episodes}
-            candidates = db.query(Company).filter(
-                Company.isactive.is_(True),
-                Company.exchange.in_(db.query(Exchange.exchange_code).filter(Exchange.country_code == "us")),
-                Company.symbol.in_(symbols),
-            ).all()
-
-        companies = {c.symbol.upper().replace(".", "-"): c for c in candidates}
+            return pd.DataFrame(columns=COLUMNS)
+        tickers = {episode["ticker"] for episode in episodes}
+        aliases = {t: t.replace(".", "-") if "." in t else t.replace("-", ".") for t in tickers}
+        symbols = tickers.union(aliases.values())
+        companies = {c.symbol: c for c in candidates.filter(Company.symbol.in_(symbols))}
         rows = []
         for episode in episodes:
-            company = companies.get(episode["ticker"].replace(".", "-"))
+            ticker = episode["ticker"]
+            company = companies.get(ticker) or companies.get(aliases[ticker])
             if company is None:
                 continue
             rows.append({
@@ -102,4 +131,4 @@ class InsiderClusterBuysScanner(BaseScanner):
                 "filings": episode["filings"],
                 "sec_links": [f["sec_url"] for f in episode["filings_detail"]],
             })
-        return pd.DataFrame(rows)
+        return pd.DataFrame(rows, columns=COLUMNS)
