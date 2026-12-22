@@ -303,9 +303,7 @@ The Market Scanner is also designed to be modular, allowing you to create and in
 
 The `assetfeed_mentions_spike.py` is a custom scanner contributed by [AssetFeed](https://assetfeed.com), which takes daily mention counts from AssetFeed and requires your own API key in the `ASSETFEED_API_KEY` environment variable.
 
-For US stocks, `insider_cluster_buys` looks for two or more independent buyers in the same Form 4 buying episode. The default seven-day window applies to the latest filing. Check the first and last purchase dates in the row, since both can be earlier. Use this snapshot for current research only.
-
-On a personal installation, set your own [AlphAI key](https://alphai.io/developers) in `.env` as `ALPHAI_API_KEY`, restart AlphaSuite and select `insider_cluster_buys` in Market Scanner. Anyone who can run the scanner on that server can use its quota. Each scan requests up to 15 pages, matches the companies locally and stops with an error if it can't finish. Narrow the window or raise the minimum buyer count if you hit the page cap.
+The `insider_cluster_buys.py` is a custom scanner contributed by [AlphAI](https://assetfeed.com), which looks for two or more independent buyers in the same Form 4 buying episode from AlphAI and requires your own API key in the `ALPHAI_API_KEY` environment variable.
 
 ### How It Works
 
