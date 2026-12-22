@@ -303,7 +303,7 @@ The Market Scanner is also designed to be modular, allowing you to create and in
 
 The `assetfeed_mentions_spike.py` is a custom scanner contributed by [AssetFeed](https://assetfeed.com), which takes daily mention counts from AssetFeed and requires your own API key in the `ASSETFEED_API_KEY` environment variable.
 
-The `insider_cluster_buys.py` is a custom scanner contributed by [AlphAI](https://assetfeed.com), which looks for two or more independent buyers in the same Form 4 buying episode from AlphAI and requires your own API key in the `ALPHAI_API_KEY` environment variable.
+The `insider_cluster_buys.py` is a custom scanner contributed by [AlphAI](https://alphai.io/developers), which looks for two or more independent buyers in the same Form 4 buying episode from AlphAI and requires your own API key in the `ALPHAI_API_KEY` environment variable.
 
 ### How It Works
 
