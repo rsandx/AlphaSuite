@@ -24,6 +24,14 @@ class InsiderClusterBuysScanner(BaseScanner):
 
     Requires your own ALPHAI_API_KEY. Fetches the market list once per scan
     (up to 15 pages of 20 episodes), then matches your candidates locally.
+    
+    Anyone who can run the scanner on that server can use its quota. Each scan 
+    requests up to 15 pages, matches the companies locally and stops with an 
+    error if it can't finish. Narrow the window or raise the minimum buyer 
+    count if you hit the page cap.
+
+    The default seven-day window applies to the latest filing. Check the first 
+    and last purchase dates in the row, since both can be earlier. 
     """
 
     @staticmethod
